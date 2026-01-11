@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Saarthi - AI Travel Planner</title>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Custom Styles / Tailwind Config -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    animation: {
+                        fadeIn: 'fadeIn 0.5s ease-in-out',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        /* Hide scrollbar for cleaner look */
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900">
+
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect } = React;
+
+        // --- 1. Mock Data & Utilities (Recreating missing imports) ---
+
+        const ALL_STATE_NAMES = [
+            "Maharashtra", "Goa", "Rajasthan", "Kerala", "Himachal Pradesh", 
+            "Uttarakhand", "Karnataka", "Tamil Nadu", "Delhi", "Gujarat"
+        ];
+
+        const INDIAN_STATES = [
+            {
+                name: "Goa",
+                safetyScore: 88,
+                crimeRate: "Low",
+                soloFemaleFriendly: true,
+                suggestions: ["Stay near populated beaches at night.", "Rent scooters from authorized dealers only."]
+            },
+            {
+                name: "Rajasthan",
+                safetyScore: 85,
+                crimeRate: "Low-Medium",
+                soloFemaleFriendly: true,
+                suggestions: ["Verify guide licenses at monuments.", "Drink bottled water only."]
+            },
+            {
+                name: "Kerala",
+                safetyScore: 92,
+                crimeRate: "Very Low",
+                soloFemaleFriendly: true,
+                suggestions: ["Respect local temple dress codes.", "Carry insect repellent for backwaters."]
+            },
+            {
+                name: "Himachal Pradesh",
+                safetyScore: 90,
+                crimeRate: "Low",
+                soloFemaleFriendly: true,
+                suggestions: ["Check weather alerts for landslides.", "Carry warm clothing even in summer."]
+            },
+            {
+                name: "Delhi",
+                safetyScore: 75,
+                crimeRate: "Medium",
+                soloFemaleFriendly: false,
+                suggestions: ["Use Metro or official cabs like Uber/Ola.", "Avoid isolated areas after 10 PM."]
+            }
+        ];
+
+        // Fallback for states not detailed above
+        ALL_STATE_NAMES.forEach(state => {
+            if (!INDIAN_STATES.find(s => s.name === state)) {
+                INDIAN_STATES.push({
+                    name: state,
+                    safetyScore: 80,
+                    crimeRate: "Moderate",
+                    soloFemaleFriendly: true,
+                    suggestions: ["Keep emergency numbers handy.", "Follow standard tourist safety protocols."]
+                });
+            }
+        });
+
+        const generateMockFlights = (origin, destination) => {
+            if (!origin || !destination || origin === destination) return [];
+            
+            const airlines = ["IndiGo", "Air India", "Vistara", "Akasa Air"];
+            const flights = [];
+            const basePrice = 3000 + Math.floor(Math.random() * 5000);
+
+            for (let i = 0; i < 3; i++) {
+                flights.push({
+                    id: `fl-${i}`,
+                    airline: airlines[i % airlines.length],
+                    from: origin,
+                    to: destination,
+                    price: basePrice + (i * 1200),
+                    duration: `${1 + i}h ${15 + (i * 10)}m`
+                });
+            }
+            return flights;
+        };
+
+        const MOCK_ACCOMMODATIONS = [
+            {
+                id: 1,
+                name: "Grand Horizon Hotel",
+                type: "Luxury",
+                description: "5-star experience with spa, pool, and city views.",
+                rating: 4.8,
+                pricePerNight: 8500
+            },
+            {
+                id: 2,
+                name: "Cozy Backpackers Hostel",
+                type: "Budget",
+                description: "Social atmosphere, clean bunks, and free breakfast.",
+                rating: 4.5,
+                pricePerNight: 1200
+            },
+            {
+                id: 3,
+                name: "Heritage Villa Stay",
+                type: "Boutique",
+                description: "Traditional architecture with modern amenities.",
+                rating: 4.7,
+                pricePerNight: 4500
+            }
+        ];
+
+        const MOCK_TRANSPORTS = [
+            {
+                id: "t1",
+                type: "Premium Sedan",
+                icon: "🚗",
+                capacity: 4,
+                pricePerDay: 2500
+            },
+            {
+                id: "t2",
+                type: "SUV / Innova",
+                icon: "🚙",
+                capacity: 7,
+                pricePerDay: 3500
+            },
+            {
+                id: "t3",
+                type: "Urban Tempo",
+                icon: "🚐",
+                capacity: 12,
+                pricePerDay: 5500
+            }
+        ];
+
+        const MOCK_GUIDES = [
+            {
+                id: "g1",
+                name: "Rajesh Kumar",
+                photo: "https://randomuser.me/api/portraits/men/32.jpg",
+                rating: 4.9,
+                reviews: 120,
+                type: "History Expert",
+                languages: ["English", "Hindi", "French"]
+            },
+            {
+                id: "g2",
+                name: "Priya Singh",
+                photo: "https://randomuser.me/api/portraits/women/44.jpg",
+                rating: 4.8,
+                reviews: 95,
+                type: "Cultural Guide",
+                languages: ["English", "Hindi", "Bengali"]
+            },
+            {
+                id: "g3",
+                name: "Amit Verma",
+                photo: "https://randomuser.me/api/portraits/men/85.jpg",
+                rating: 4.7,
+                reviews: 210,
+                type: "Local Foodie",
+                languages: ["English", "Hindi"]
+            }
+        ];
+
+        const MOCK_TOURS = [
+            {
+                id: "tour1",
+                title: "Hidden Gems Walking Tour",
+                timing: "Daytime",
+                category: "Sightseeing",
+                description: "Explore the ancient alleyways and secret spots known only to locals.",
+                price: 1500
+            },
+            {
+                id: "tour2",
+                title: "Midnight Street Food Crawl",
+                timing: "Night",
+                category: "Culinary",
+                description: "Taste the best local delicacies safely after dark with our guide.",
+                price: 2200
+            },
+            {
+                id: "tour3",
+                title: "Forts & Palaces Expedition",
+                timing: "Daytime",
+                category: "Adventure",
+                description: "A full day trip covering major historical landmarks.",
+                price: 3500
+            },
+            {
+                id: "tour4",
+                title: "Sunset River Cruise",
+                timing: "Evening",
+                category: "Leisure",
+                description: "Relaxing boat ride with music and snacks.",
+                price: 1800
+            }
+        ];
+
+        // --- 2. Components ---
+
+        const StepHeader = ({ step, title, subtitle }) => (
+            <div className="mb-6">
+                <div className="flex items-center gap-3 mb-2">
+                    <span className="bg-orange-600 text-white w-10 h-10 rounded-xl flex items-center justify-center font-bold text-lg shadow-sm">{step}</span>
+                    <h2 className="text-2xl font-bold text-slate-800">{title}</h2>
+                </div>
+                <p className="text-slate-500 ml-1">{subtitle}</p>
+            </div>
+        );
+
+        const ProgressBar = ({ currentStep, totalSteps }) => {
+            const percentage = (currentStep / totalSteps) * 100;
+            return (
+                <div className="w-full bg-slate-200 h-2.5 rounded-full mb-8 overflow-hidden">
+                    <div 
+                        className="bg-orange-500 h-full transition-all duration-700 ease-in-out" 
+                        style={{ width: `${percentage}%` }}
+                    />
+                </div>
+            );
+        };
+
+        // --- 3. Main Application ---
+
+        function App() {
+            const [currentStep, setCurrentStep] = useState(1);
+            const [plan, setPlan] = useState({
+                originState: null,
+                destinationState: null,
+                flight: null,
+                accommodation: null,
+                transport: null,
+                guide: null,
+                selectedTours: [],
+                budget: 50000,
+            });
+
+            const totalSteps = 6;
+
+            const handleNext = () => setCurrentStep(prev => Math.min(prev + 1, totalSteps));
+            const handleBack = () => setCurrentStep(prev => Math.max(prev - 1, 1));
+
+            const destinationSafety = useMemo(() => 
+                INDIAN_STATES.find(s => s.name === plan.destinationState),
+                [plan.destinationState]
+            );
+
+            const availableFlights = useMemo(() => 
+                generateMockFlights(plan.originState, plan.destinationState),
+                [plan.originState, plan.destinationState]
+            );
+
+            const renderStep = () => {
+                switch (currentStep) {
+                case 1: // State Selection & Safety
+                    return (
+                    <div className="space-y-6 animate-fadeIn">
+                        <StepHeader 
+                        step={1} 
+                        title="State Selection" 
+                        subtitle="Where are you traveling from and where to? (State-to-State only)"
+                        />
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                        <div className="space-y-1.5">
+                            <label className="block text-sm font-semibold text-slate-700">Origin State</label>
+                            <select 
+                            className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 transition-all outline-none"
+                            onChange={(e) => setPlan({ ...plan, originState: e.target.value, flight: null })}
+                            value={plan.originState || ''}
+                            >
+                            <option value="">Select Origin</option>
+                            {ALL_STATE_NAMES.map(s => <option key={s} value={s}>{s}</option>)}
+                            </select>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <label className="block text-sm font-semibold text-slate-700">Destination State</label>
+                            <select 
+                            className="w-full p-3.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-orange-500 transition-all outline-none"
+                            onChange={(e) => setPlan({ ...plan, destinationState: e.target.value, flight: null })}
+                            value={plan.destinationState || ''}
+                            >
+                            <option value="">Select Destination</option>
+                            {ALL_STATE_NAMES.map(s => <option key={s} value={s}>{s}</option>)}
+                            </select>
+                        </div>
+                        </div>
+
+                        {destinationSafety ? (
+                        <div className="p-6 bg-white border border-slate-100 shadow-sm rounded-2xl">
+                            <div className="flex items-center gap-4 mb-5 pb-5 border-b border-slate-50">
+                            <div className={`p-3.5 rounded-2xl ${destinationSafety.safetyScore > 80 ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'}`}>
+                                <span className="text-2xl font-bold">{destinationSafety.safetyScore}%</span>
+                            </div>
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-800">{destinationSafety.name} Safety Report</h3>
+                                <p className="text-slate-500 text-sm">Vital insights for solo travelers & families.</p>
+                            </div>
+                            </div>
+                            
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-5">
+                            <div className="bg-slate-50 p-4 rounded-xl">
+                                <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">Crime Rate Index</p>
+                                <p className="text-lg font-bold text-slate-700">{destinationSafety.crimeRate}</p>
+                            </div>
+                            <div className="bg-slate-50 p-4 rounded-xl">
+                                <p className="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-1">Solo Women Safe</p>
+                                <p className={`text-lg font-bold ${destinationSafety.soloFemaleFriendly ? 'text-emerald-600' : 'text-amber-600'}`}>
+                                {destinationSafety.soloFemaleFriendly ? 'Highly Recommended' : 'Exercise Caution'}
+                                </p>
+                            </div>
+                            </div>
+
+                            <div className="space-y-3">
+                            <p className="text-sm font-semibold text-slate-800">SAARTHI Suggestions:</p>
+                            <div className="flex flex-col gap-2">
+                                {destinationSafety.suggestions.map((s, i) => (
+                                <div key={i} className="flex items-start gap-2 text-sm text-slate-600">
+                                    <span className="text-orange-500 mt-0.5">•</span>
+                                    <span>{s}</span>
+                                </div>
+                                ))}
+                            </div>
+                            </div>
+                        </div>
+                        ) : plan.destinationState ? (
+                        <div className="p-6 bg-slate-50 rounded-2xl border border-dashed border-slate-200 text-center">
+                            <p className="text-slate-400 text-sm italic">Detailed safety data for {plan.destinationState} is currently being verified. Generally safe for tourists during peak seasons.</p>
+                        </div>
+                        ) : null}
+
+                        <div className="mt-8">
+                        <h3 className="text-lg font-bold text-slate-800 mb-4">Flight Options</h3>
+                        {availableFlights.length > 0 ? (
+                            <div className="grid grid-cols-1 gap-3">
+                            {availableFlights.map(f => (
+                                <div 
+                                key={f.id}
+                                onClick={() => setPlan({...plan, flight: f})}
+                                className={`p-4 border-2 cursor-pointer rounded-2xl transition-all ${plan.flight?.id === f.id ? 'border-orange-500 bg-orange-50/30' : 'border-slate-100 hover:border-orange-200'}`}
+                                >
+                                <div className="flex justify-between items-center">
+                                    <div>
+                                    <p className="font-bold text-slate-900">{f.airline}</p>
+                                    <p className="text-xs text-slate-500">{f.from} → {f.to}</p>
+                                    </div>
+                                    <div className="text-right">
+                                    <p className="text-xl font-extrabold text-orange-600">₹{f.price.toLocaleString()}</p>
+                                    <p className="text-[10px] text-slate-400 font-bold uppercase tracking-tight">{f.duration}</p>
+                                    </div>
+                                </div>
+                                </div>
+                            ))}
+                            </div>
+                        ) : (
+                            <div className="p-8 text-center text-slate-400 border-2 border-dashed border-slate-200 rounded-2xl text-sm">
+                            Choose two different states to fetch real-time mock flight data.
+                            </div>
+                        )}
+                        </div>
+
+                        <button 
+                        disabled={!plan.originState || !plan.destinationState || !plan.flight}
+                        onClick={handleNext}
+                        className={`w-full py-4.5 rounded-2xl font-bold text-white transition-all shadow-md ${(!plan.originState || !plan.destinationState || !plan.flight) ? 'bg-slate-200 cursor-not-allowed text-slate-400 shadow-none' : 'bg-orange-600 hover:bg-orange-700 active:scale-95'}`}
+                        >
+                        Continue to Accommodation
+                        </button>
+                    </div>
+                    );
+
+                case 2: // Accommodation
+                    return (
+                    <div className="space-y-6 animate-fadeIn">
+                        <StepHeader 
+                        step={2} 
+                        title="Stay & Safety" 
+                        subtitle="Carefully selected stays based on budget and user safety ratings."
+                        />
+                        
+                        <div className="grid grid-cols-1 gap-4">
+                        {MOCK_ACCOMMODATIONS.map(acc => (
+                            <div 
+                            key={acc.id}
+                            onClick={() => setPlan({...plan, accommodation: acc})}
+                            className={`p-5 border-2 cursor-pointer rounded-2xl transition-all flex flex-col sm:flex-row gap-5 ${plan.accommodation?.id === acc.id ? 'border-orange-500 bg-orange-50/30' : 'border-slate-100 hover:border-orange-200'}`}
+                            >
+                            <img src={`https://picsum.photos/seed/${acc.id + 10}/300/200`} className="rounded-xl object-cover w-full sm:w-40 h-28 shadow-sm" alt={acc.name} />
+                            <div className="flex-1">
+                                <div className="flex justify-between items-start mb-1">
+                                <h3 className="font-bold text-xl text-slate-800">{acc.name}</h3>
+                                <span className={`px-2.5 py-1 rounded-lg text-[10px] font-black uppercase tracking-widest ${acc.type === 'Luxury' ? 'bg-purple-100 text-purple-700' : acc.type === 'Budget' ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'}`}>
+                                    {acc.type}
+                                </span>
+                                </div>
+                                <p className="text-sm text-slate-500 mb-3">{acc.description}</p>
+                                <div className="flex items-center justify-between mt-auto">
+                                <div className="flex items-center gap-1.5">
+                                    <span className="text-amber-500 font-bold">★ {acc.rating}</span>
+                                    <span className="text-slate-300 text-xs">• Verified</span>
+                                </div>
+                                <span className="text-lg font-extrabold text-orange-600">₹{acc.pricePerNight.toLocaleString()} / night</span>
+                                </div>
+                            </div>
+                            </div>
+                        ))}
+                        </div>
+
+                        <div className="flex gap-4">
+                        <button onClick={handleBack} className="flex-1 py-4 border-2 border-slate-100 rounded-2xl font-bold text-slate-500 hover:bg-slate-50 transition-all">Back</button>
+                        <button 
+                            disabled={!plan.accommodation}
+                            onClick={handleNext}
+                            className={`flex-[2] py-4 rounded-2xl font-bold text-white transition-all shadow-md ${!plan.accommodation ? 'bg-slate-200 shadow-none' : 'bg-orange-600 hover:bg-orange-700 active:scale-95'}`}
+                        >
+                            Local Transport
+                        </button>
+                        </div>
+                    </div>
+                    );
+
+                case 3: // Transport
+                    return (
+                    <div className="space-y-6 animate-fadeIn">
+                        <StepHeader 
+                        step={3} 
+                        title="Local Transport" 
+                        subtitle="Modes and seat capacities optimized for your group."
+                        />
+                        
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {MOCK_TRANSPORTS.map(tr => (
+                            <div 
+                            key={tr.id}
+                            onClick={() => setPlan({...plan, transport: tr})}
+                            className={`p-6 border-2 cursor-pointer rounded-3xl transition-all ${plan.transport?.id === tr.id ? 'border-orange-500 bg-orange-50/30 shadow-md' : 'border-slate-100 hover:border-orange-200'}`}
+                            >
+                            <div className="text-5xl mb-4 text-center">{tr.icon}</div>
+                            <h3 className="font-extrabold text-slate-800 text-center text-lg">{tr.type}</h3>
+                            <div className="flex justify-between items-center mt-4 pt-4 border-t border-slate-50">
+                                <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">{tr.capacity} Seats</span>
+                                <span className="text-orange-600 font-black">₹{tr.pricePerDay}/day</span>
+                            </div>
+                            </div>
+                        ))}
+                        </div>
+
+                        <div className="flex gap-4">
+                        <button onClick={handleBack} className="flex-1 py-4 border-2 border-slate-100 rounded-2xl font-bold text-slate-500 hover:bg-slate-50 transition-all">Back</button>
+                        <button 
+                            disabled={!plan.transport}
+                            onClick={handleNext}
+                            className={`flex-[2] py-4 rounded-2xl font-bold text-white transition-all shadow-md ${!plan.transport ? 'bg-slate-200 shadow-none' : 'bg-orange-600 hover:bg-orange-700 active:scale-95'}`}
+                        >
+                            Drivers & Guides
+                        </button>
+                        </div>
+                    </div>
+                    );
+
+                case 4: // Guides
+                    return (
+                    <div className="space-y-6 animate-fadeIn">
+                        <StepHeader 
+                        step={4} 
+                        title="Verified Saarthi's" 
+                        subtitle="Drivers and guides with top-tier ratings and verified identities."
+                        />
+                        
+                        <div className="grid grid-cols-1 gap-4">
+                        {MOCK_GUIDES.map(guide => (
+                            <div 
+                            key={guide.id}
+                            onClick={() => setPlan({...plan, guide: guide})}
+                            className={`p-5 border-2 cursor-pointer rounded-2xl flex items-center gap-5 transition-all ${plan.guide?.id === guide.id ? 'border-orange-500 bg-orange-50/30' : 'border-slate-100 hover:border-orange-200'}`}
+                            >
+                            <div className="relative">
+                                <img src={guide.photo} className="w-20 h-20 rounded-2xl object-cover border-4 border-white shadow-sm" alt={guide.name} />
+                                <div className="absolute -bottom-1 -right-1 bg-emerald-500 w-5 h-5 rounded-full border-2 border-white flex items-center justify-center">
+                                <span className="text-[8px] text-white">✓</span>
+                                </div>
+                            </div>
+                            <div className="flex-1">
+                                <div className="flex justify-between items-center mb-1">
+                                <h3 className="font-bold text-lg text-slate-800">{guide.name}</h3>
+                                <div className="flex items-center gap-1 bg-amber-50 px-2 py-1 rounded-lg">
+                                    <span className="text-amber-600 text-xs font-bold">★ {guide.rating}</span>
+                                    <span className="text-slate-400 text-[10px]">({guide.reviews})</span>
+                                </div>
+                                </div>
+                                <p className="text-xs text-orange-600 font-black uppercase tracking-wider mb-2">{guide.type}</p>
+                                <div className="flex gap-1.5 flex-wrap">
+                                {guide.languages.map(l => (
+                                    <span key={l} className="px-2.5 py-1 bg-slate-100 rounded-lg text-[10px] font-bold text-slate-500 border border-slate-200">{l}</span>
+                                ))}
+                                </div>
+                            </div>
+                            </div>
+                        ))}
+                        </div>
+
+                        <div className="flex gap-4">
+                        <button onClick={handleBack} className="flex-1 py-4 border-2 border-slate-100 rounded-2xl font-bold text-slate-500 hover:bg-slate-50 transition-all">Back</button>
+                        <button 
+                            disabled={!plan.guide}
+                            onClick={handleNext}
+                            className={`flex-[2] py-4 rounded-2xl font-bold text-white transition-all shadow-md ${!plan.guide ? 'bg-slate-200 shadow-none' : 'bg-orange-600 hover:bg-orange-700 active:scale-95'}`}
+                        >
+                            Tour Selection
+                        </button>
+                        </div>
+                    </div>
+                    );
+
+                case 5: // Tours
+                    return (
+                    <div className="space-y-6 animate-fadeIn">
+                        <StepHeader 
+                        step={5} 
+                        title="Custom Tour Plan" 
+                        subtitle="Interests based selection: Sightseeing, Culinary, or Adventure."
+                        />
+                        
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        {MOCK_TOURS.map(tour => {
+                            const isSelected = plan.selectedTours.some(t => t.id === tour.id);
+                            return (
+                            <div 
+                                key={tour.id}
+                                onClick={() => {
+                                if (isSelected) {
+                                    setPlan({ ...plan, selectedTours: plan.selectedTours.filter(t => t.id !== tour.id) });
+                                } else {
+                                    setPlan({ ...plan, selectedTours: [...plan.selectedTours, tour] });
+                                }
+                                }}
+                                className={`p-5 border-2 cursor-pointer rounded-3xl flex flex-col justify-between transition-all group ${isSelected ? 'border-orange-500 bg-orange-50/30' : 'border-slate-100 hover:border-orange-200'}`}
+                            >
+                                <div>
+                                <div className="flex justify-between items-start mb-3">
+                                    <span className={`text-[10px] font-black px-2.5 py-1 rounded-lg uppercase tracking-widest ${tour.timing === 'Daytime' ? 'bg-orange-100 text-orange-700' : 'bg-slate-800 text-white'}`}>
+                                    {tour.timing}
+                                    </span>
+                                    <span className="text-[10px] font-bold text-slate-400 uppercase">{tour.category}</span>
+                                </div>
+                                <h3 className="font-extrabold text-slate-800 text-lg group-hover:text-orange-600 transition-colors">{tour.title}</h3>
+                                <p className="text-sm text-slate-500 mt-2 line-clamp-2">{tour.description}</p>
+                                </div>
+                                <div className="mt-5 pt-4 border-t border-slate-100 flex justify-between items-center">
+                                <span className="text-orange-600 font-black text-lg">₹{tour.price}</span>
+                                <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-white transition-all ${isSelected ? 'bg-orange-600 rotate-0' : 'bg-slate-200 rotate-45'}`}>
+                                    {isSelected ? '✓' : '+'}
+                                </div>
+                                </div>
+                            </div>
+                            );
+                        })}
+                        </div>
+
+                        <div className="flex gap-4">
+                        <button onClick={handleBack} className="flex-1 py-4 border-2 border-slate-100 rounded-2xl font-bold text-slate-500 hover:bg-slate-50 transition-all">Back</button>
+                        <button 
+                            onClick={handleNext}
+                            className="flex-[2] py-4 bg-orange-600 rounded-2xl font-bold text-white hover:bg-orange-700 shadow-xl transition-all active:scale-95"
+                        >
+                            Generate Final Itinerary
+                        </button>
+                        </div>
+                    </div>
+                    );
+
+                case 6: // Summary
+                    const totalCost = (plan.flight?.price || 0) + 
+                                    ((plan.accommodation?.pricePerNight || 0) * 3) + 
+                                    ((plan.transport?.pricePerDay || 0) * 3) + 
+                                    plan.selectedTours.reduce((acc, t) => acc + t.price, 0);
+
+                    return (
+                    <div className="space-y-10 animate-fadeIn">
+                        <div className="text-center">
+                        <div className="w-24 h-24 bg-emerald-50 text-emerald-600 rounded-3xl flex items-center justify-center mx-auto mb-6 text-5xl shadow-sm">✓</div>
+                        <h2 className="text-4xl font-black text-slate-900 tracking-tight">Trip Confirmed!</h2>
+                        <p className="text-slate-500 mt-2 font-medium">Your SAARTHI powered travel plan is ready.</p>
+                        </div>
+
+                        <div className="bg-white rounded-[2.5rem] shadow-2xl shadow-orange-100/50 overflow-hidden border border-slate-50">
+                        <div className="bg-gradient-to-br from-orange-600 to-orange-500 p-8 text-white relative">
+                            <div className="absolute top-0 right-0 p-8 opacity-10 text-8xl">🌏</div>
+                            <div className="flex flex-col sm:flex-row justify-between items-end gap-6 relative z-10">
+                            <div>
+                                <p className="text-orange-100 text-[10px] uppercase tracking-[0.2em] font-black mb-1">State To State Trip</p>
+                                <h3 className="text-4xl font-black">{plan.destinationState}</h3>
+                                <p className="text-orange-50 mt-1 text-sm font-medium">From {plan.originState}</p>
+                            </div>
+                            <div className="text-right w-full sm:w-auto">
+                                <p className="text-orange-100 text-[10px] uppercase tracking-[0.2em] font-black mb-1">Estimated Budget</p>
+                                <p className="text-4xl font-black">₹{totalCost.toLocaleString()}</p>
+                            </div>
+                            </div>
+                        </div>
+
+                        <div className="p-8 space-y-10">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-10">
+                                <div className="space-y-6">
+                                    <div className="flex items-start gap-4">
+                                    <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center text-xl shrink-0">✈️</div>
+                                    <div>
+                                        <p className="font-black text-slate-800 text-base uppercase tracking-wider">{plan.flight?.airline}</p>
+                                        <p className="text-sm text-slate-500 leading-tight">Fastest State connection<br/>Duration: {plan.flight?.duration}</p>
+                                    </div>
+                                    </div>
+                                    <div className="flex items-start gap-4">
+                                    <div className="w-12 h-12 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center text-xl shrink-0">🏨</div>
+                                    <div>
+                                        <p className="font-black text-slate-800 text-base uppercase tracking-wider">{plan.accommodation?.name}</p>
+                                        <p className="text-sm text-slate-500 leading-tight">{plan.accommodation?.type} Category<br/>3 Nights Confirmed</p>
+                                    </div>
+                                    </div>
+                                </div>
+                                <div className="space-y-6">
+                                    <div className="flex items-start gap-4">
+                                    <div className="w-12 h-12 bg-rose-50 text-rose-600 rounded-2xl flex items-center justify-center text-xl shrink-0">🚗</div>
+                                    <div>
+                                        <p className="font-black text-slate-800 text-base uppercase tracking-wider">{plan.transport?.type}</p>
+                                        <p className="text-sm text-slate-500 leading-tight">Private Inter-city Transport<br/>{plan.transport?.capacity} Seats Available</p>
+                                    </div>
+                                    </div>
+                                    <div className="flex items-start gap-4">
+                                    <div className="w-12 h-12 bg-emerald-50 text-emerald-600 rounded-2xl flex items-center justify-center text-xl shrink-0">👨‍💼</div>
+                                    <div>
+                                        <p className="font-black text-slate-800 text-base uppercase tracking-wider">{plan.guide?.name}</p>
+                                        <p className="text-sm text-slate-500 leading-tight">Verified Local {plan.guide?.type}<br/>Rating: {plan.guide?.rating} ★</p>
+                                    </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="border-t border-slate-100 pt-8">
+                                <h4 className="font-black text-slate-800 mb-5 flex items-center gap-3">
+                                    <span className="text-xl">🎡</span> 
+                                    <span className="uppercase tracking-widest text-xs">Custom Tours Scheduled</span>
+                                </h4>
+                                {plan.selectedTours.length > 0 ? (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {plan.selectedTours.map(t => (
+                                    <div key={t.id} className="p-3 bg-slate-50 border border-slate-100 rounded-2xl flex justify-between items-center">
+                                        <span className="text-sm font-bold text-slate-700">{t.title}</span>
+                                        <span className="text-[10px] bg-white px-2 py-0.5 rounded-lg border border-slate-100 font-black text-slate-400 uppercase">{t.timing}</span>
+                                    </div>
+                                    ))}
+                                    </div>
+                                ) : (
+                                <p className="text-sm text-slate-400 italic">Explore at your own pace (No tours selected).</p>
+                                )}
+                            </div>
+
+                            <div className="bg-indigo-50 p-5 rounded-[2rem] border border-indigo-100 flex items-start gap-4">
+                                <div className="text-2xl mt-1">💡</div>
+                                <div>
+                                <h4 className="font-black text-indigo-900 text-xs uppercase tracking-widest mb-1">SAARTHI Safety Alert for {plan.destinationState}</h4>
+                                <p className="text-sm text-indigo-700 font-medium">"{destinationSafety?.suggestions[0] || 'Stay safe and follow local guidelines for a smooth journey.'}"</p>
+                                </div>
+                            </div>
+                        </div>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-4">
+                        <button onClick={() => setCurrentStep(1)} className="flex-1 py-5 border-2 border-slate-200 text-slate-500 rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-slate-50 transition-all">New Planning</button>
+                        <button className="flex-[2] py-5 bg-slate-900 text-white rounded-2xl font-black uppercase tracking-widest text-xs hover:bg-slate-800 shadow-2xl transition-all active:scale-95">Download PDF Itinerary</button>
+                        </div>
+                    </div>
+                    );
+
+                default:
+                    return null;
+                }
+            };
+
+            return (
+                <div className="min-h-screen bg-slate-50 pb-20 selection:bg-orange-100">
+                {/* Navbar */}
+                <nav className="bg-white/80 backdrop-blur-md border-b border-slate-100 sticky top-0 z-50">
+                    <div className="max-w-4xl mx-auto px-6 py-5 flex justify-between items-center">
+                    <div className="flex items-center gap-3">
+                        <div className="bg-orange-600 w-10 h-10 rounded-2xl flex items-center justify-center shadow-lg shadow-orange-200">
+                        <span className="text-white text-xl font-black">S</span>
+                        </div>
+                        <h1 className="text-2xl font-black text-slate-900 tracking-tighter uppercase italic">Saarthi</h1>
+                    </div>
+                    <div className="flex items-center gap-6">
+                        <span className="text-slate-400 text-[10px] font-black uppercase tracking-widest hidden sm:inline">Safety First</span>
+                        <button className="bg-slate-900 text-white px-5 py-2.5 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-slate-800 transition-all">Support</button>
+                    </div>
+                    </div>
+                </nav>
+
+                {/* Main Container */}
+                <main className="max-w-4xl mx-auto px-6 mt-12">
+                    <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                    <div>
+                        <h2 className="text-slate-900 text-xl font-black uppercase tracking-tighter">Bharat Planner</h2>
+                        <p className="text-slate-400 text-xs font-bold uppercase tracking-widest">Phase 1: Personalized Interests</p>
+                    </div>
+                    <div className="text-[10px] bg-white border border-slate-100 px-4 py-1.5 rounded-full font-black text-slate-400 uppercase tracking-widest shadow-sm">
+                        Progress {currentStep}/{totalSteps}
+                    </div>
+                    </div>
+
+                    <ProgressBar currentStep={currentStep} totalSteps={totalSteps} />
+
+                    <div className="bg-white shadow-2xl shadow-slate-200/50 rounded-[2.5rem] p-8 sm:p-12 border border-slate-50 transition-all">
+                    {renderStep()}
+                    </div>
+                </main>
+
+                <footer className="mt-20 py-12 border-t border-slate-100 text-center">
+                    <div className="flex items-center justify-center gap-2 mb-4">
+                    <div className="bg-slate-200 w-6 h-6 rounded-lg flex items-center justify-center text-[10px] font-bold">S</div>
+                    <span className="text-slate-300 font-black uppercase text-xs tracking-[0.3em]">Saarthi AI</span>
+                    </div>
+                    <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">© 2024 - Made for Travelers across India</p>
+                </footer>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
